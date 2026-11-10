@@ -4,6 +4,7 @@ stages:
 
 variables:
   DOCKER_IMAGE_NAME: $CI_REGISTRY_IMAGE:$CI_COMMIT_REF_SLUG
+  JWT_SECRET: "my_super_secret_key_which_should_be_very_long_and_secure_123456"
 
 # Stage 1: Run your automated tests
 maven_test:
