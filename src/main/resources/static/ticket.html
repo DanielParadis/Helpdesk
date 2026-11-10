@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <link rel="stylesheet" href="/style.css">
+    <title>Ticket</title>
+</head>
+<body>
+<header>
+    <nav></nav>
+</header>
+<main>
+    <div class="ticketHeader">
+        <div>
+            <div class="ticketDate">
+
+            </div>
+            <div class="ticketSubmitter">
+
+            </div>
+            <div class="ticketStatus">
+
+            </div>
+        </div>
+        <div class="ticketTitle">
+
+        </div>
+    </div>
+    <form>
+        <label for="text">Response:</label><br>
+        <textarea name="text" id="text" required></textarea><br>
+        <label for="status">Status:</label>
+        <select name="status" id="status" disabled>
+            <option value="Open">Open</option>
+            <option value="In Progress">In Progress</option>
+            <option value="Waiting for Customer">Waiting for Customer</option>
+            <option value="Waiting for 3rd Party">Waiting for 3rd Party</option>
+            <option value="Closed">Closed</option>
+            <option value="Resolved">Resolved</option>
+            <option value="User Response" hidden>User Response</option>
+        </select><br>
+        <label for="queue">Queue:</label>
+        <select name="queue" id="queue" disabled></select><br>
+        <label for="assigned">Assigned:</label>
+        <select name="assigned" id="assigned" disabled></select><br>
+        <label for="internal" id="internalLabel" style="display: none;">Internal Message:</label>
+        <input type="checkbox" name="internal" id="internal" style="display: none;"><br><br>
+        <button type="submit">Submit</button>
+    </form>
+    <br>
+    <h2>Ticket History:</h2>
+    <div id="messages"></div>
+</main>
+<footer>
+
+</footer>
+<script src="/js/app.js"></script>
+<script>
+    window.appLoaded.then(async () => {
+        const urlParams = new URLSearchParams(window.location.search);
+        const ticketId = urlParams.get("id");
+        if (ticketId == null)
+            window.location.href = '/';
+        const data = await fetch(`/api/ticket/${ticketId}`, {
+            method: "GET",
+            headers: {
+                "Content-type": "application/json"
+            },
+            credentials: "include"
+        }).then(async (res) => {
+            if (res.ok) {
+                return res.json();
+            }
+            const message = await res.text();
+            toast(message, "error", 2000, () => {
+                window.location.href = "/";
+            });
+            return null;
+        });
+        if (data == null) return;
+        document.querySelector(".ticketTitle").textContent = data.ticket.title;
+        let ticketSubmitter = await findUserById(data.ticket.submitter);
+        document.querySelector(".ticketSubmitter").textContent = `${ticketSubmitter.name} (${ticketSubmitter.email})`;
+        document.querySelector(".ticketDate").textContent = prettyDate(data.ticket.submissionDate);
+        document.querySelector(".ticketStatus").textContent = data.ticket.status;
+        const status = document.getElementById("status");
+        status.value = data.ticket.status;
+        const assigned = document.getElementById("assigned");
+        const messages = document.getElementById("messages");
+
+        for (const m of data.messages.reverse()) {
+            const message = document.createElement("div");
+            message.classList.add("message")
+            let row = document.createElement("div");
+            row.classList.add("header");
+            let messageSubmitter = await findUserById(m.submitter)
+            const messageDate = document.createElement("div");
+            messageDate.textContent = prettyDate(m.submissionDate);
+            const messageSubmitterField = document.createElement("div");
+            messageSubmitterField.textContent = `${messageSubmitter.name} (${messageSubmitter.email})`
+            const messageStatus = document.createElement("div");
+            messageStatus.textContent = m.status ?? "N/A";
+            row.append(
+                messageDate,
+                messageSubmitterField,
+                messageStatus
+            );
+            let content = document.createElement("div");
+            content.classList.add("content")
+            content.textContent = m.text;
+            message.append(row,
+                content);
+            messages.appendChild(message);
+
+        }
+
+        const queue = document.getElementById("queue");
+
+        const queues = await getQueues();
+        const queueSet = new Set();
+        queueSet.add(data.ticket.queue);
+        queues.filter(q => !q.hidden).forEach(q => queueSet.add(q.id));
+        const validQueues = Array.from(queueSet);
+        const queueList = await Promise.all(validQueues.map(async q => findQueueById(q)));
+        queueList.sort((a, b) => {
+            let i = a.name.localeCompare(b.name);
+            if (i)
+                return i;
+            return a.sub.localeCompare(b.sub);
+        })
+            .forEach(q => {
+                const o = document.createElement("option");
+                o.textContent = `${q.name} / ${q.sub}`;
+                o.value = q.id;
+                o.title = q.description;
+                queue.append(o);
+            })
+
+        queue.value = data.ticket.queue;
+
+        async function updateAssigned() {
+            assigned.innerHTML = "";
+            const unassigned = document.createElement("option");
+            unassigned.textContent = "Unassigned";
+            unassigned.value = "";
+            assigned.append(unassigned);
+            const users = await fetch(`/api/queue/users/${queue.value}`, {
+                method: "GET",
+                headers: {
+                    "Content-type": "application/json"
+                },
+                credentials: "include"
+            }).then(async (res) => {
+                if (res.ok)
+                    return await res.json();
+                const text = await res.text();
+                toast(text, "error", 2000);
+                return null;
+            })
+            let userSet = new Set();
+            if (data.ticket.assigned)
+                userSet.add(data.ticket.assigned);
+            users?.forEach(u => userSet.add(u.id));
+            const sortedUsers = (await Promise.all(Array.from(userSet).map(async u => findUserById(u))))
+                ?.sort((a, b) => a.name.localeCompare(b.name)).filter(u => !u.disabled || u.id === data.ticket.assigned);
+            sortedUsers.forEach(u => {
+                const opt = document.createElement("option");
+                opt.textContent = `${u.name} (${u.email})`;
+                opt.value = u.id;
+                assigned.append(opt);
+            });
+            assigned.value = data.ticket?.assigned ?? "";
+        }
+
+        queue.addEventListener("change", updateAssigned);
+
+        await updateAssigned();
+
+        if (data.admin) {
+            queue.disabled = false;
+            status.disabled = false;
+            assigned.disabled = false;
+            const internal = document.getElementById("internal");
+            const internalLabel = document.getElementById("internalLabel");
+            internal.style.display = "inline";
+            internalLabel.style.display = "inline";
+        }
+
+
+        document.querySelector("form").addEventListener("submit", async (event) => {
+            event.preventDefault();
+            const formData = new FormData(event.target);
+            const data = Object.fromEntries(formData.entries());
+            data.internal = document.getElementById("internal").checked;
+            fetch(`/api/ticket/${ticketId}`, {
+                method: "PUT",
+                headers: {
+                    "Content-type": "application/json"
+                },
+                body: JSON.stringify(data),
+                credentials: "include"
+            }).then(async (res) => {
+                if (res.redirected) {
+                    window.location.href = res.url;
+                    return;
+                }
+                const message = await res.text();
+                alert(message);
+            })
+        })
+    })
+</script>
+</body>
+</html>

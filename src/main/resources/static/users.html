@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <link rel="stylesheet" href="/style.css">
+    <title>Manage Users</title>
+</head>
+<body>
+<header>
+    <nav></nav>
+</header>
+<main>
+    <h1>Manage Users</h1>
+    <label for="userId">User: </label>
+    <select name="userId" id="userId">
+
+    </select><br>
+    <form id="userDetailsForm">
+        <h2>Details:</h2>
+        <label for="name">Name:</label>
+        <input type="text" name="name" id="name" required>
+        <label for="email">Email:</label>
+        <input type="email" name="email" id="email" required>
+        <label for="disabled">Disabled:</label>
+        <input type="checkbox" name="disabled" id="disabled">
+        <button type="submit">Save Details</button>
+    </form>
+    <br>
+    <form id="userPasswordForm">
+        <h2>Password:</h2>
+        <label for="password">Password:</label>
+        <input type="password" name="password" id="password" required>
+        <button type="submit">Update Password</button>
+    </form>
+    <br>
+    <form id="userRolesForm">
+        <h2>Roles:</h2>
+        <fieldset>
+            <legend>Select the user's roles:</legend>
+
+        </fieldset>
+        <br>
+        <button type="submit">Save Roles</button>
+    </form>
+</main>
+<footer>
+
+</footer>
+<script id="app" src="/js/app.js"></script>
+<script>
+    window.appLoaded.then(async () => {
+        let users = await getUsers();
+        if (!users) return;
+        const userId = document.getElementById("userId");
+        users.forEach(u => {
+            let o = document.createElement("option");
+            o.text = `${u.name} (${u.email})`;
+            o.value = u.id;
+            userId.append(o);
+        })
+        let roles = await getRoles();
+        if(!roles) return;
+        const field = document.querySelector("fieldset");
+        roles.forEach(r => {
+            let d = document.createElement("div");
+            let i = document.createElement("input");
+            i.type = "checkbox";
+            i.id = `role_${r.id}`;
+            i.name = "roles";
+            i.value = r.id;
+            let l = document.createElement("label");
+            l.for = `role_${r.id}`;
+            l.textContent = `${r.name}: ${r.description}`;
+            d.append(i,l);
+            field.append(d);
+        })
+
+        async function mapRolesToUser(id){
+            let userRoles = await getRolesByUser(id);
+            if(userRoles == null)return;
+            roles.forEach(r => {
+                let i = document.getElementById(`role_${r.id}`);
+                i.checked = false;
+            })
+            userRoles.forEach(r => {
+                let i = document.getElementById(`role_${r.id}`);
+                i.checked = true;
+            })
+        }
+
+        async function mapDetailsToUser(id){
+            const user = await findUserById(parseInt(id));
+            document.getElementById("name").value = user.name;
+            document.getElementById("email").value = user.email;
+            document.getElementById("disabled").checked = user.disabled;
+        }
+
+        async function updateFields(id){
+            await mapDetailsToUser(id);
+            await mapRolesToUser(id);
+        }
+
+        userId.addEventListener("change", async (event) => {
+            await updateFields(event.target.value);
+        });
+
+        await updateFields(userId.value);
+
+        document.getElementById("userDetailsForm").addEventListener("submit", async (event) => {
+            event.preventDefault();
+            const formData = new FormData(event.target);
+            const data = Object.fromEntries(formData.entries());
+            data.id = userId.value;
+            data.disabled = document.getElementById("disabled").checked;
+            await fetch("/api/user", {
+                method: "PUT",
+                headers: {
+                    "Content-type": "application/json"
+                },
+                body: JSON.stringify(data),
+                credentials: "include"
+            }).then(async res => {
+                if(res.ok){
+                    toast("User successfully updated!", "success", 1000, ()=>{
+                        window.location.reload();
+                    });
+                    return;
+                }
+                const text = await res.text();
+                toast(text, "error", 2000);
+            })
+        })
+
+        document.getElementById("userRolesForm").addEventListener("submit", async (event) => {
+            event.preventDefault();
+            const formData = new FormData(event.target);
+            const data = {
+                userId: userId.value,
+                roles: formData.getAll("roles")
+            };
+            await fetch("/api/role/user", {
+                method: "PUT",
+                headers: {
+                    "Content-type": "application/json"
+                },
+                body: JSON.stringify(data),
+                credentials: "include"
+            }).then(async (res) => {
+                if(res.ok){
+                    toast("Roles successfully updated!", "success", 2000);
+                    return;
+                }
+                const text = await res.text();
+                toast(text, "error", 2000);
+            })
+        })
+
+        document.getElementById("userPasswordForm").addEventListener("submit", async (event) => {
+            event.preventDefault();
+            const formData = new FormData(event.target);
+            const data = Object.fromEntries(formData.entries());
+            data.email = (await findUserById(parseInt(userId.value))).email;
+            console.log(data)
+            await fetch("/api/user/password", {
+                method: "PUT",
+                headers: {
+                    "Content-type": "application/json"
+                },
+                body: JSON.stringify(data),
+                credentials: "include"
+            }).then(async (res) => {
+                if(res.ok){
+                    toast("The user's password has been successfully updated!", "success", 2000);
+                    return;
+                }
+                const text = await res.text();
+                toast(text, "error", 2000);
+            })
+        })
+    })
+</script>
+</body>
+</html>

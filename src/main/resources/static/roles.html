@@ -1,0 +1,182 @@
+<!DOCTYPE HTML>
+<html>
+<head>
+    <link rel="stylesheet" href="/style.css">
+    <title>Manage Roles</title>
+</head>
+<body>
+<header>
+    <nav></nav>
+</header>
+<main>
+    <h1>Manage Roles</h1>
+    <form id="createRole">
+        <h2>Create New Role</h2>
+        <label for="createName">Role Name:</label>
+        <input type="text" id="createName" name="name" required><br>
+        <label for="description">Role Description:</label>
+        <textarea name="description" id="description" cols="30" rows="10" required></textarea><br>
+        <button type="submit">Create Role</button>
+    </form>
+    <form id="modifyRole">
+        <h2>Modify Role</h2>
+        <label for="id">Select Role:</label>
+        <select name="id" id="id">
+
+        </select>
+        <h3>Role Details:</h3>
+        <label for="modifyName">Role Name:</label>
+        <input type="text" id="modifyName" name="name" required><br>
+        <label for="modifyDescription">Role Description:</label>
+        <textarea name="description" id="modifyDescription" cols="30" rows="10" required></textarea><br>
+        <h3>Role Permissions:</h3>
+        <fieldset id="permissions">
+            <legend>Select the role's permissions:</legend>
+        </fieldset>
+        <h3>Role Queues:</h3>
+        <fieldset id="queues">
+            <legend>Select the role's queues:</legend>
+        </fieldset>
+        <br>
+        <button type="submit">Save Changes</button>
+        <br>
+        <br>
+        <button id="deleteRole" style="display: block; margin: auto auto;">Delete Role</button>
+    </form>
+</main>
+<footer>
+
+</footer>
+<script id="app" src="/js/app.js"></script>
+<script>
+    window.appLoaded.then(async () => {
+        const roles = await getRoles();
+        const selectRoles = document.getElementById("id");
+        roles.forEach(r => {
+            if(r.name === "Admin")
+                return;
+            const o = document.createElement("option");
+            o.textContent = r.name;
+            o.value = r.id;
+            o.title = r.description;
+            selectRoles.append(o);
+        })
+        const permissions = await getPermissions();
+        const permissionsField = document.getElementById("permissions");
+        permissions.forEach(p => {
+            let d = document.createElement("div");
+            let i = document.createElement("input");
+            i.type = "checkbox";
+            i.id = `permission_${p.id}`;
+            i.name = "permissions";
+            i.value = p.id;
+            let l = document.createElement("label");
+            l.for = `permission_${p.id}`;
+            l.textContent = `${p.name}: ${p.description}`;
+            d.append(i,l);
+            permissionsField.append(d);
+        })
+        const queues = await getQueues();
+        const queuesField = document.getElementById("queues");
+        queues.forEach(q => {
+            let d = document.createElement("div");
+            let i = document.createElement("input");
+            i.type = "checkbox";
+            i.id = `queue_${q.id}`;
+            i.name = "queues";
+            i.value = q.id;
+            let l = document.createElement("label");
+            l.for = `queues_${q.id}`;
+            l.textContent = `[${q.name} / ${q.sub}]: ${q.description}`;
+            d.append(i,l);
+            queuesField.append(d);
+        })
+        const modifyName = document.getElementById("modifyName");
+        const modifyDescription = document.getElementById("modifyDescription");
+        async function updateFields() {
+            const role = await getRolePermissionsQueues(parseInt(selectRoles.value));
+            modifyName.value = role.role.name;
+            modifyDescription.value = role.role.description;
+            permissions.forEach(p => document.getElementById(`permission_${p.id}`).checked = false);
+            role.permissions.forEach(p => document.getElementById(`permission_${p.id}`).checked = true);
+            queues.forEach(q => document.getElementById(`queue_${q.id}`).checked = false);
+            role.queues.forEach(q => document.getElementById(`queue_${q.id}`).checked = true);
+        }
+        await updateFields();
+        selectRoles.addEventListener("change", updateFields);
+
+        document.getElementById("createRole").addEventListener("submit", async (event) => {
+            event.preventDefault();
+            const formData = new FormData(event.target);
+            const data = Object.fromEntries(formData.entries());
+            await fetch("/api/role", {
+                method: "POST",
+                headers: {
+                    "Content-type": "application/json"
+                },
+                body: JSON.stringify(data),
+                credentials: "include"
+            }).then(async (res) => {
+                if(res.ok){
+                    toast("Role created successfully!", "success", 1000, ()=>{
+                        window.location.reload();
+                    })
+                    return;
+                }
+                const text = await res.text();
+                toast(text, "error", 2000);
+            })
+        })
+
+        document.getElementById("modifyRole").addEventListener("submit", async (event) => {
+            event.preventDefault();
+            const formData = new FormData(event.target);
+            const data = {
+                id: selectRoles.value,
+                name: formData.get("name"),
+                description: formData.get("description"),
+                permissions: formData.getAll("permissions"),
+                queues: formData.getAll("queues")
+            };
+            await fetch("/api/role", {
+                method: "PUT",
+                headers: {
+                    "Content-type": "application/json"
+                },
+                body: JSON.stringify(data),
+                credentials: "include"
+            }).then(async res => {
+                if(res.ok){
+                    toast("Role successfully updated!", "success", 1000, ()=>{
+                        window.location.reload();
+                    })
+                    return;
+                }
+                const text = await res.text();
+                toast(text, "error", 2000);
+            })
+        })
+
+        document.getElementById("deleteRole").addEventListener("click", async (event) => {
+            event.preventDefault();
+            const role = await findRoleById(parseInt(selectRoles.value))
+            if(!confirm(`Are you sure you want to delete the role "${role.name}?"`))
+                return;
+            await fetch (`/api/role/${selectRoles.value}`, {
+                method: "DELETE",
+                credentials: "include"
+            }).then(async res => {
+                if(res.ok){
+                    toast(`${role.name} successfully deleted!`, "success", 1000, () => {
+                        window.location.reload();
+                    })
+                    return;
+                }
+                const text = await res.text();
+                toast(text, "error", 2000);
+            })
+        })
+    })
+</script>
+</body>
+</html>

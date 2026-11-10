@@ -1,0 +1,46 @@
+<!DOCTYPE HTML>
+<html>
+<head>
+    <link rel="stylesheet" href="/style.css">
+    <title>Reports</title>
+</head>
+<body>
+<header>
+    <nav></nav>
+</header>
+<main>
+    <h1>Reports</h1>
+    <h2>Queue Summary:</h2>
+    <table>
+        <tr>
+            <th>Queue Name</th>
+            <th>Total Tickets</th>
+            <th>Open Tickets</th>
+            <th>Closed/Resolved Tickets</th>
+            <th>Average Time to Close</th>
+        </tr>
+    </table>
+</main>
+<footer>
+
+</footer>
+<script src="/js/app.js"></script>
+<script>
+    window.appLoaded.then(async () => {
+        const report = await getReport();
+        if(!report)
+            return;
+        const table = document.querySelector("table");
+        report.forEach(r => {
+            let tr = document.createElement("tr");
+            for(const value of Object.values(r)){
+                const td = document.createElement("td");
+                td.textContent = value;
+                tr.append(td);
+            }
+            table.append(tr);
+        })
+    })
+</script>
+</body>
+</html>

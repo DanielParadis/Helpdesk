@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <link rel="stylesheet" href="/style.css">
+    <Title>Submit a Ticket</Title>
+</head>
+<body>
+<header>
+    <nav></nav>
+    <h1>Submit a Ticket</h1>
+</header>
+<main>
+    <form>
+        <label for="title">Title:</label><br>
+        <input type="text" id="title" name="title" required><br>
+        <label for="text">Description:</label><br>
+        <textarea id="text" name="text" required></textarea><br>
+        <button type="submit">Submit</button>
+    </form>
+</main>
+<footer>
+
+</footer>
+<script src="/js/app.js"></script>
+<script>
+    window.appLoaded.then(async () => {
+        document.querySelector("form").addEventListener("submit", async (event)=>{
+            event.preventDefault();
+            const formData = new FormData(event.target);
+            const data = Object.fromEntries(formData.entries());
+            await fetch("/api/ticket/new", {
+                method: "POST",
+                headers: {
+                    "Content-type": "application/json"
+                },
+                body: JSON.stringify(data),
+                credentials: "include"
+            }).then(async (res) => {
+                if(res.redirected){
+                    window.location.href = res.url;
+                    return;
+                }
+                const text = await res.text();
+                alert(text);
+            })
+        })
+    })
+</script>
+</body>
+</html>

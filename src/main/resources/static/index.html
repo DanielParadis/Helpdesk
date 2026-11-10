@@ -1,0 +1,273 @@
+<!DOCTYPE HTML>
+<html>
+<head>
+    <link rel="stylesheet" href="/style.css">
+    <title>Home</title>
+</head>
+<body>
+<header>
+    <nav>
+
+    </nav>
+</header>
+<main>
+    <div class="helpdeskHeader">
+        <h1>Helpdesk Tickets</h1>
+        <a href="/submit.html" id="submitTicket">+ Submit a Ticket</a>
+    </div>
+    <div class="filtersContainer">
+        <div class="filtersHeader">
+            <h2>Filters:</h2>
+            <button id="clearFilters">Clear Filters</button>
+        </div>
+        <div class="filters">
+            <div>
+                <label for="title">Title:</label>
+                <input type="text" name="title" id="title">
+            </div>
+            <div>
+                <label for="queue">Queue:</label>
+                <select name="queue" id="queue"></select>
+            </div>
+            <div>
+                <label for="status">Status:</label>
+                <select name="status" id="status"></select>
+            </div>
+            <div>
+                <label for="submitter">Submitter:</label>
+                <select name="submitter" id="submitter"></select>
+            </div>
+            <div>
+                <label for="modifier">Modified By:</label>
+                <select name="modifier" id="modifier"></select>
+            </div>
+            <div>
+                <label for="assigned">Assigned To:</label>
+                <select name="assigned" id="assigned"></select>
+            </div>
+            <div>
+                <label for="hide">Hide Closed/Resolved Tickets:</label>
+                <input type="checkbox" name="hide" id="hide">
+            </div>
+            <div>
+                <label for="me">Only Show Tickets Submitted or Assigned to Me</label>
+                <input type="checkbox" name="me" id="me">
+            </div>
+        </div>
+    </div>
+    <div id="ticketList"></div>
+</main>
+<footer>
+
+</footer>
+</body>
+<script src="js/app.js"></script>
+<script>
+    window.appLoaded.then(async () => {
+        const tickets = await getTickets();
+
+        if (tickets == null)
+            return;
+
+        const queueSet = new Set();
+        const statusSet = new Set();
+        const submitterSet = new Set();
+        const modifierSet = new Set();
+        const assignedSet = new Set();
+
+        tickets.forEach(t => {
+            queueSet.add(t.queue);
+            statusSet.add(t.status);
+            submitterSet.add(t.submitter);
+            modifierSet.add(t.modifiedBy);
+            assignedSet.add(t.assigned);
+        });
+
+        const queues = (await Promise.all(Array.from(queueSet).map(async q => findQueueById(q)))).sort((a, b) => {
+            let i = a.name.localeCompare(b.name);
+            if (i)
+                return i;
+            return a.sub.localeCompare(b.name);
+        });
+
+        const queueFilter = document.getElementById("queue");
+
+        const allQueues = document.createElement("option");
+        allQueues.textContent = "All Queues";
+        allQueues.value = "";
+        queueFilter.append(allQueues);
+
+        queues.forEach(q => {
+            const o = document.createElement("option");
+            o.textContent = `${q.name} / ${q.sub}`;
+            o.value = q.id;
+            queueFilter.append(o);
+        })
+
+        const statuses = Array.from(statusSet).sort((a, b) => a.localeCompare(b));
+
+        const allStatuses = document.createElement("option");
+        allStatuses.textContent = "All Statuses";
+        allStatuses.value = "";
+
+        const statusFilter = document.getElementById("status");
+        statusFilter.append(allStatuses);
+        statuses.forEach(s => {
+            const o = document.createElement("option");
+            o.textContent = s;
+            o.value = s;
+            statusFilter.append(o);
+        })
+
+        const submitters = (await Promise.all(Array.from(submitterSet).map(async u => findUserById(u)))).sort((a, b) => a.name.localeCompare(b.name));
+        const allSubmitters = document.createElement("option");
+        allSubmitters.textContent = "All Submitters";
+        allSubmitters.value = "";
+        const submitterFilter = document.getElementById("submitter");
+        submitterFilter.append(allSubmitters);
+        submitters.forEach(u => {
+            const o = document.createElement("option");
+            o.textContent = `${u.name} (${u.email})`;
+            o.value = u.id;
+            submitterFilter.append(o);
+        })
+
+
+        const modifiers = (await Promise.all(Array.from(modifierSet).map(async u => findUserById(u)))).sort((a, b) => a.name.localeCompare(b.name));
+        const allModifiers = document.createElement("option");
+        allModifiers.textContent = "All Modifiers";
+        allModifiers.value = "";
+        const modifierFilter = document.getElementById("modifier");
+        modifierFilter.append(allModifiers);
+        modifiers.forEach(u => {
+            const o = document.createElement("option");
+            o.textContent = `${u.name} (${u.email})`
+            o.value = u.id;
+            modifierFilter.append(o);
+        });
+
+        const assignedUsers = (await Promise.all(Array.from(assignedSet).map(async u => findUserById(u)))).sort((a, b) => a.name.localeCompare(b.name));
+        const allAssigned = document.createElement("option");
+        allAssigned.textContent = "Assigned and Unassigned";
+        allAssigned.value = "";
+        const assignedFilter = document.getElementById("assigned");
+        assignedFilter.append(allAssigned);
+        assignedUsers.forEach(u => {
+            const o = document.createElement("option");
+            if (u.id === -1) {
+                o.textContent = "Unassigned";
+                o.value = "-1";
+            } else {
+                o.textContent = `${u.name} (${u.email})`;
+                o.value = u.id;
+            }
+            assignedFilter.append(o);
+        })
+
+        const hideClosedFilter = document.getElementById("hide");
+        const myTicketsFilter = document.getElementById("me");
+        const titleFilter = document.getElementById("title");
+        const me = await getMe();
+
+        async function filterTickets() {
+            const ticketList = document.getElementById("ticketList");
+            ticketList.innerText = "";
+
+            const filteredTickets = tickets.filter(t => {
+                if(titleFilter.value !== ""){
+                    if(!t.title.toLowerCase().includes(titleFilter.value.toLowerCase())) return false;
+                }
+                if (queueFilter.value !== "") {
+                    if (t.queue !== parseInt(queueFilter.value)) return false;
+                }
+                if (statusFilter.value !== "") {
+                    if (t.status !== statusFilter.value) return false;
+                }
+                if (submitterFilter.value !== "") {
+                    if (t.submitter !== parseInt(submitterFilter.value)) return false;
+                }
+                if (modifierFilter.value !== "") {
+                    if (t.modifiedBy !== parseInt(modifierFilter.value)) return false;
+                }
+                if (assignedFilter.value !== "") {
+                    if (assignedFilter.value === "-1" && t.assigned != null) return false;
+                    if (assignedFilter.value !== "-1" && t.assigned !== parseInt(assignedFilter.value)) return false;
+                }
+                if (hideClosedFilter.checked) {
+                    console.log(hideClosedFilter.checked);
+                    if (t.status === "Resolved" || t.status === "Closed") return false;
+                }
+                if (myTicketsFilter.checked) {
+                    if (t.submitter !== parseInt(me.id) && t.assigned !== parseInt(me.id)) return false;
+                }
+                return true;
+            }).sort((a, b) => new Date(b.modifiedDate) - new Date(a.modifiedDate));
+
+            for (const t of filteredTickets) {
+                const d = document.createElement("a");
+                d.classList.add("ticket")
+                const submittedField = document.createElement("div");
+                submittedField.textContent = "Submitted: " + prettyDate(t.submissionDate);
+                const submitterField = document.createElement("div");
+                const queue = await findQueueById(t.queue);
+                const queueField = document.createElement("div");
+                queueField.textContent = `${queue.name} / ${queue.sub}`;
+                let submitter = await findUserById(t.submitter);
+                submitterField.textContent = `${submitter.name} (${submitter.email})`
+                const titleField = document.createElement("div");
+                titleField.textContent = t.title;
+                const idField = document.createElement("div");
+                idField.textContent = `#${t.id}`;
+                const statusField = document.createElement("div");
+                statusField.textContent = t.status;
+                const modifiedField = document.createElement("div");
+                modifiedField.textContent = "Modified: " + prettyDate(t.modifiedDate);
+                const modifier = await findUserById(t.modifiedBy);
+                const modifierField = document.createElement("div");
+                modifierField.textContent = `${modifier.name} (${modifier.email})`
+                const assignedField = document.createElement("div");
+                if (t.assigned) {
+                    const assigned = await findUserById(t.assigned);
+                    assignedField.textContent = `Assigned: ${assigned.name} (${assigned.email})`
+                } else {
+                    assignedField.textContent = "Unassigned";
+                }
+                let header = document.createElement("div");
+                header.classList.add("ticket-head");
+                let body = document.createElement("div");
+                body.classList.add("ticket-body");
+                let footer = document.createElement("div");
+                footer.classList.add("ticket-foot")
+                header.append(submittedField, submitterField, idField);
+                body.append(queueField, titleField, statusField);
+                footer.append(modifiedField, modifierField, assignedField);
+                d.append(header, body, footer);
+                d.href = `/ticket.html?id=${t.id}`
+                ticketList.append(d);
+            }
+        }
+
+        await filterTickets();
+
+        titleFilter.addEventListener("keyup", filterTickets);
+        queueFilter.addEventListener("change", filterTickets);
+        statusFilter.addEventListener("change", filterTickets);
+        submitterFilter.addEventListener("change", filterTickets);
+        modifierFilter.addEventListener("change", filterTickets);
+        assignedFilter.addEventListener("change", filterTickets);
+        hideClosedFilter.addEventListener("change", filterTickets);
+        myTicketsFilter.addEventListener("change", filterTickets);
+        document.getElementById("clearFilters").addEventListener("click", async ()=>{
+            titleFilter.value = "";
+            queueFilter.value = "";
+            statusFilter.value = "";
+            submitterFilter.value = "";
+            modifierFilter.value = "";
+            assignedFilter.value = "";
+            hideClosedFilter.checked = false;
+            myTicketsFilter.checked = false;
+            await filterTickets();
+        })
+    })
+</script>
+</html>

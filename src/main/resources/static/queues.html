@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <link rel="stylesheet" href="/style.css">
+    <title>Manage Queues</title>
+</head>
+<body>
+<header>
+    <nav></nav>
+</header>
+<main>
+    <h1>Manage Queues:</h1>
+    <form id="createQueue">
+        <h2>Create New Queue:</h2>
+        <label for="createName">Queue Name:</label>
+        <input type="text" name="name" id="createName" required><br>
+        <label for="createSub">Subcategory:</label>
+        <input type="text" name="sub" id="createSub" required><br>
+        <label for="createDescription">Description:</label>
+        <textarea name="description" id="createDescription" cols="30" rows="10" required></textarea><br>
+        <label for="createHidden">Hidden: </label>
+        <input type="checkbox" name="hidden" id="createHidden"><br>
+        <button type="submit">Create Queue</button>
+    </form>
+    <form id="modifyQueue">
+        <h2>Modify Queue:</h2>
+        <label for="selectQueue">Select Queue:</label>
+        <select name="id" id="selectQueue">
+
+        </select>
+        <h3>Queue Details:</h3>
+        <label for="modifyName">Queue Name:</label>
+        <input type="text" name="name" id="modifyName" required><br>
+        <label for="modifySub">Subcategory:</label>
+        <input type="text" name="sub" id="modifySub" required><br>
+        <label for="modifyDescription">Description:</label>
+        <textarea name="description" id="modifyDescription" cols="30" rows="10" required></textarea><br>
+        <label for="modifyHidden">Hidden: </label>
+        <input type="checkbox" name="hidden" id="modifyHidden"><br>
+        <h3>Roles With Access to Queue:</h3>
+        <fieldset id="roles">
+            <legend>Roles:</legend>
+        </fieldset>
+        <br>
+        <button type="submit">Save Changes</button>
+    </form>
+</main>
+<footer>
+
+</footer>
+</body>
+<script src="/js/app.js"></script>
+<script>
+    window.appLoaded.then(async () => {
+        const queues = await getQueues();
+        const queueSelect = document.getElementById("selectQueue");
+        queues.forEach(q => {
+            const o = document.createElement("option");
+            o.textContent = `${q.name} / ${q.sub}`;
+            o.value = q.id;
+            o.title = q.description
+            queueSelect.append(o);
+        });
+        const roles = await getRoles();
+        const roleField = document.getElementById("roles");
+        roles.forEach(r => {
+            if (r.name === "Admin")
+                return;
+            let d = document.createElement("div");
+            let i = document.createElement("input");
+            i.type = "checkbox";
+            i.id = `role_${r.id}`;
+            i.name = "roles";
+            i.value = r.id;
+            let l = document.createElement("label");
+            l.for = `role_${r.id}`;
+            l.textContent = `${r.name}: ${r.description}`;
+            d.append(i, l);
+            roleField.append(d);
+        })
+        const modifyName = document.getElementById("modifyName");
+        const modifySub = document.getElementById("modifySub");
+        const modifyDescription = document.getElementById("modifyDescription");
+        const modifyHidden = document.getElementById("modifyHidden");
+
+        async function updateFields() {
+            const queue = await findQueueById(parseInt(queueSelect.value));
+            modifyName.value = queue.name;
+            modifySub.value = queue.sub;
+            modifyDescription.value = queue.description;
+            modifyHidden.checked = queue.hidden;
+            const queueRoles = await getRolesByQueue(queueSelect.value);
+            roles.forEach(r => {
+                if (r.name === "Admin")
+                    return;
+                document.getElementById(`role_${r.id}`).checked = false;
+            });
+            queueRoles.forEach(r => {
+                if (r.name === "Admin")
+                    return;
+                document.getElementById(`role_${r.id}`).checked = true
+            });
+        }
+
+        await updateFields();
+        queueSelect.addEventListener("change", updateFields);
+
+        document.getElementById("createQueue").addEventListener("submit", async (event) => {
+            event.preventDefault();
+            const formData = new FormData(event.target);
+            const data = Object.fromEntries(formData.entries());
+            data.hidden = document.getElementById("createHidden").checked;
+            await fetch("/api/queue", {
+                method: "POST",
+                headers: {
+                    "Content-type": "application/json"
+                },
+                body: JSON.stringify(data),
+                credentials: "include"
+            }).then(async res => {
+                if(res.ok){
+                    toast("Queue created successfully!", "success", 1000, ()=>{
+                        window.location.reload();
+                    })
+                    return;
+                }
+                const text = await res.text();
+                toast(text, "error", 2000);
+            });
+        });
+
+        document.getElementById("modifyQueue").addEventListener("submit", async event => {
+            event.preventDefault();
+            const formData = new FormData(event.target);
+            const data = Object.fromEntries(formData.entries());
+            data.hidden = document.getElementById("modifyHidden").checked;
+            data.roles = formData.getAll("roles");
+            await fetch("api/queue", {
+                method: "PUT",
+                headers: {
+                    "Content-type": "application/json"
+                },
+                body: JSON.stringify(data),
+                credentials: "include"
+            }).then(async res => {
+                if(res.ok){
+                    toast("Queue successfully updated!", "success", 1000, ()=>{
+                        window.location.reload()
+                    });
+                    return;
+                }
+                const text = await res.text();
+                toast(text, "error", 2000);
+            })
+        })
+
+    })
+</script>
+</html>
