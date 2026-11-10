@@ -1,0 +1,31 @@
+stages:
+  - test
+  - package
+
+variables:
+  DOCKER_IMAGE_NAME: $CI_REGISTRY_IMAGE:$CI_COMMIT_REF_SLUG
+
+# Stage 1: Run your automated tests
+maven_test:
+  stage: test
+  image: maven:3.9-eclipse-temurin-17
+  script:
+    - mvn clean test
+  artifacts:
+    when: always
+    reports:
+      junit: target/surefire-reports/TEST-*.xml
+
+# Stage 2: Build and push Docker image (only runs if test stage succeeds)
+docker_build:
+  stage: package
+  image: docker:latest
+  services:
+    - name: docker:dind
+      alias: docker
+  script:
+    - docker login -u "$CI_REGISTRY_USER" -p "$CI_REGISTRY_PASSWORD" "$CI_REGISTRY"
+    - docker build -t "$DOCKER_IMAGE_NAME" .
+    - docker push "$DOCKER_IMAGE_NAME"
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "working"'
