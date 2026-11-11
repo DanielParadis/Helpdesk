@@ -1205,4 +1205,16 @@ class DemoApplicationTests {
         mockMvc.perform(put("/api/user/password").cookie(session).contentType(MediaType.APPLICATION_JSON).content(jsonBody))
                 .andExpect(status().is(404));
     }
+
+    // returns 409 if the user email conflicts
+    @Test
+    @Order(89)
+    void updateUser409() throws Exception {
+        Cookie session = getAdminSession();
+        User user = userRepository.findByEmail("jsmith@contoso.com");
+        UserDto body = new UserDto(user.getId(), "Rusty Shackleford", "admin@contoso.com", false);
+        String jsonBody = objectMapper.writeValueAsString(body);
+        mockMvc.perform(put("/api/user").cookie(session).contentType(MediaType.APPLICATION_JSON).content(jsonBody))
+                .andExpect(status().is(409));
+    }
 }

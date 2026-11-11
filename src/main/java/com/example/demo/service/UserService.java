@@ -30,6 +30,12 @@ public class UserService {
         if (user == null) {
             return new ResponseDto(404, "User not found!");
         }
+        if(!user.getEmail().equals(request.getEmail())){
+            User check = userRepository.findByEmail(request.getEmail());
+            if(check != null){
+                return new ResponseDto(409, "A user with that email already exists!");
+            }
+        }
         user.setName(request.getName());
         user.setEmail(request.getEmail());
         user.setDisabled(request.getDisabled());
