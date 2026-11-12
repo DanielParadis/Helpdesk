@@ -106,6 +106,7 @@ public class TicketService {
             ticket.setAssigned(requestDTO.getAssigned());
         } else {
             ticket.setStatus("User Response");
+            requestDTO.setStatus("User Response");
         }
         messageService.createMessage(requestDTO, access);
         access.setTicket(ticketRepository.save(ticket));
