@@ -1,11 +1,6 @@
-# D424 Software Engineering Capstone
-## Help Desk Application
+# Help Desk Application
 
 A role-based helpdesk application written in Java Spring Boot.
-
-### GitLab Repo
-https://gitlab.com/wgu-gitlab-environment/student-repos/dparad16/d424-software-engineering-capstone.git
-- Branch: Working
 
 ## Core Stack and Frameworks
 - Java 17
@@ -84,25 +79,6 @@ The testing suite is located "src/test/java/com/example/demo/DemoApplicationTest
 The suite covers all API edge cases. If a new controller is added, ALL api edge cases must be added to the testing suite.
 
 ## Deploying
-This application was designed to run on AWS EC2. 
-A Helper deploy script was written and located: https://gitlab.com/wgu-gitlab-environment/student-repos/dparad16/d424-deploy.git
+This project was initially pushed to GitLab as a Capstone project. GitLab CI/CD runs a testing suite and then builds a Docker image.
 
-### Requirements
-- Linux EC2 Instance
-- SSH open on EC2
-- Port 80 and 443 open on EC2
-- Elastic IP address pointing to instance
-- Domain Name with record pointing to Elastic IP
-
-### Steps
-- ssh to EC2 instance
-- ```sudo apt update```
-- ```sudo apt install docker.io git certbot```
-- ```git clone https://gitlab.com/wgu-gitlab-environment/student-repos/dparad16/d424-deploy.git```
-- ```cd d424-deploy```
-- ```chmod +x ./deploy.sh```
-- ```./deploy.sh```
-
-The deployment script will check for valid SSL. If there is none, it will call certbot.
-A Nginx proxy will be instantiated and ran in docker that will proxy SSL to the Help Desk application.
-The latest docker image will be pulled and set to run as a daemon.
+To deploy this project you would pull the docker image and run it in conjunction with an Nginx reverse proxy to support TLS/HTTPS.
